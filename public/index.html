@@ -1,11 +1,336 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>chenmakes 拼豆生成器</title><style>body{font-family:system-ui;margin:0;background:#fff7ed;color:#222}main{max-width:900px;margin:auto;padding:20px}h1{color:#ea580c}.card{background:#fff;border-radius:16px;padding:16px;margin:14px 0;box-shadow:0 2px 12px #0001}button{background:#ea580c;color:#fff;border:0;padding:10px 18px;border-radius:10px}input,select{padding:9px;border:1px solid #ddd;border-radius:8px}canvas{max-width:100%;image-rendering:pixelated;border:1px solid #eee}.price{display:flex;gap:10px}.price div{flex:1;text-align:center;background:#fff7ed;border-radius:12px;padding:12px}</style></head>
-<body><main><h1>chenmakes 拼豆生成器</h1><p>上传照片 → 自动转拼豆图纸，291 色真实色卡，带色号和用豆清单。</p>
-<div class="card price"><div>日卡<br><b>¥1</b><br>24小时</div><div>周卡<br><b>¥6.6</b><br>7天</div><div>永久卡<br><b>¥9.9</b><br>永久</div></div>
-<div class="card"><h3>卡密激活</h3><input id="key" placeholder="输入卡密 CM-..."> <button onclick="activate()">激活</button> <span id="msg"></span><p>未激活可免费预览，导出需激活。一张卡绑一台设备。</p></div>
-<div class="card"><input type="file" id="file" accept="image/*"> 色卡 <select id="brand"><option value="mard">MARD</option><option value="coco">COCO</option><option value="manman">漫漫</option><option value="panpan">盼盼</option><option value="mixiaowo">咪小窝</option></select> 尺寸 <select id="size"><option>29</option><option selected>52</option><option>78</option><option>104</option></select>
-<button onclick="gen()">生成图纸</button> <button onclick="exp()">导出PNG</button><br><br><canvas id="cv" width="520" height="520"></canvas><div id="list"></div></div>
-</main><script>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fff7ed">
+<meta name="description" content="chenmakes 拼豆生成器：上传照片，自动转成带色号和用豆清单的拼豆图纸，291 色真实色卡，支持 MARD / COCO / 漫漫 / 盼盼 / 咪小窝。">
+<title>chenmakes 拼豆生成器</title>
+<style>
+  :root{
+    --bg:#fff7ed; --bg2:#ffedd5; --card:#ffffff; --ink:#2b1d12; --muted:#8a7460;
+    --brand:#ea580c; --brand-dark:#c2410c; --brand-soft:#fff1e6; --amber:#f59e0b;
+    --line:#f3e2d3; --ok:#15803d; --radius:22px;
+    --shadow:0 10px 30px rgba(194,65,12,.08),0 2px 8px rgba(43,29,18,.05);
+    --shadow-lg:0 24px 50px rgba(194,65,12,.14),0 4px 14px rgba(43,29,18,.06);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:
+      radial-gradient(circle at 12% -5%,rgba(245,158,11,.20),transparent 42%),
+      radial-gradient(circle at 95% 8%,rgba(234,88,12,.14),transparent 40%),
+      linear-gradient(180deg,var(--bg),#fffdf9 55%,var(--bg));
+    min-height:100vh;-webkit-font-smoothing:antialiased;
+  }
+  /* bead-dot texture */
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;
+    background-image:radial-gradient(rgba(234,88,12,.10) 1.6px,transparent 1.7px);
+    background-size:26px 26px;
+    mask-image:linear-gradient(180deg,#000 0,transparent 340px);
+    -webkit-mask-image:linear-gradient(180deg,#000 0,transparent 340px);
+  }
+  a{color:inherit;text-decoration:none}
+  button{font:inherit;cursor:pointer}
+  :focus-visible{outline:3px solid rgba(234,88,12,.45);outline-offset:2px}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    background:rgba(255,247,237,.82);border-bottom:1px solid rgba(243,226,211,.8);
+  }
+  .topbar-in{max-width:1120px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:12px}
+  .logo{display:flex;align-items:center;gap:11px;font-weight:800;font-size:19px;letter-spacing:-.02em}
+  .logo small{display:block;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.14em}
+  .beads{display:grid;grid-template-columns:repeat(3,11px);gap:3px;padding:7px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+  .beads i{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.75),inset 0 -2px 3px rgba(0,0,0,.18)}
+  .beads i:nth-child(1){background:#f97316}.beads i:nth-child(2){background:#facc15}.beads i:nth-child(3){background:#fb7185}
+  .beads i:nth-child(4){background:#38bdf8}.beads i:nth-child(5){background:#a78bfa}.beads i:nth-child(6){background:#4ade80}
+  .beads i:nth-child(7){background:#f472b6}.beads i:nth-child(8){background:#2dd4bf}.beads i:nth-child(9){background:#fbbf24}
+  .topbar .spacer{flex:1}
+  .top-cta{
+    background:var(--ink);color:#fff;font-size:14px;font-weight:700;
+    padding:10px 18px;border-radius:999px;transition:transform .15s,background .15s;
+  }
+  .top-cta:hover{background:var(--brand);transform:translateY(-1px)}
+
+  main{position:relative;max-width:1120px;margin:auto;padding:8px 20px 56px}
+
+  /* ---------- hero ---------- */
+  .hero{text-align:center;padding:44px 8px 8px}
+  .badge{
+    display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line);
+    color:var(--brand-dark);font-size:13px;font-weight:700;padding:7px 14px;border-radius:999px;box-shadow:var(--shadow);
+  }
+  .badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px rgba(245,158,11,.18)}
+  .hero h1{font-size:clamp(34px,6vw,56px);line-height:1.12;letter-spacing:-.03em;margin:20px 0 14px}
+  .hero h1 em{font-style:normal;color:var(--brand);background:linear-gradient(transparent 62%,rgba(250,204,21,.45) 62%)}
+  .hero p{margin:0 auto;max-width:620px;color:var(--muted);font-size:clamp(15px,2.4vw,17px);line-height:1.75}
+  .chips{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;margin-top:22px}
+  .chip{background:rgba(255,255,255,.85);border:1px solid var(--line);border-radius:999px;padding:8px 15px;font-size:13.5px;font-weight:600;color:#6b5138}
+  .steps{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:26px;color:var(--muted);font-size:13.5px;font-weight:600}
+  .steps span{display:inline-flex;align-items:center;gap:8px}
+  .steps b{width:22px;height:22px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:12px}
+  .steps i{font-style:normal;color:#d8bfa8}
+
+  /* ---------- cards ---------- */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px}
+  .card h2,.card h3{margin:0;font-size:17px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .card .sub{color:var(--muted);font-size:13.5px;line-height:1.65;margin:8px 0 0}
+  .step-no{flex:none;width:26px;height:26px;border-radius:9px;background:var(--brand-soft);color:var(--brand-dark);display:grid;place-items:center;font-size:13px;font-weight:800}
+
+  /* ---------- pricing ---------- */
+  .price{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:34px 0 18px}
+  .plan{position:relative;text-align:center;padding:24px 14px 20px;transition:transform .18s,box-shadow .18s}
+  .plan:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg)}
+  .plan .name{font-size:14px;font-weight:700;color:var(--muted);letter-spacing:.06em}
+  .plan .amount{font-size:36px;font-weight:800;letter-spacing:-.03em;margin:8px 0 2px}
+  .plan .amount small{font-size:16px;font-weight:700;color:var(--muted)}
+  .plan .dur{font-size:13px;color:var(--muted)}
+  .plan.hot{border:2px solid var(--brand);background:linear-gradient(180deg,#fff7ed,#fff)}
+  .plan.hot .amount{color:var(--brand)}
+  .plan .tag{
+    position:absolute;top:-12px;left:50%;transform:translateX(-50%);white-space:nowrap;
+    background:var(--brand);color:#fff;font-size:12px;font-weight:800;padding:4px 12px;border-radius:999px;
+    box-shadow:0 6px 14px rgba(234,88,12,.35);
+  }
+
+  /* ---------- workspace ---------- */
+  .workspace{display:grid;grid-template-columns:400px 1fr;gap:18px;align-items:start}
+  .col{display:grid;gap:18px}
+
+  .activate-row{display:flex;gap:10px;margin-top:16px}
+  .activate-row input{
+    flex:1;min-width:0;font:inherit;font-size:15px;padding:13px 15px;
+    border:1.5px solid var(--line);border-radius:14px;background:#fffdf9;color:var(--ink);
+    text-transform:uppercase;letter-spacing:.04em;
+  }
+  .activate-row input::placeholder{text-transform:none;letter-spacing:0;color:#c4ab93}
+  .activate-row input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 4px rgba(234,88,12,.14)}
+  #msg{display:none;margin-top:12px;font-size:14px;font-weight:700;color:var(--ok)}
+  #msg:not(:empty){display:inline-block;background:#f0fdf4;border:1px solid #bbf7d0;padding:7px 13px;border-radius:999px}
+
+  .btn{
+    border:0;border-radius:14px;padding:13px 22px;font-size:15px;font-weight:800;
+    transition:transform .15s,box-shadow .15s,background .15s;white-space:nowrap;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn-primary{background:linear-gradient(135deg,#f97316,var(--brand));color:#fff;box-shadow:0 10px 22px rgba(234,88,12,.32)}
+  .btn-primary:hover{box-shadow:0 14px 28px rgba(234,88,12,.4);transform:translateY(-1px)}
+  .btn-ghost{background:#fff;color:var(--brand-dark);border:1.5px solid var(--line)}
+  .btn-ghost:hover{border-color:var(--brand);background:var(--brand-soft)}
+
+  /* upload */
+  .drop{
+    margin-top:16px;display:block;text-align:center;cursor:pointer;
+    border:2px dashed #f0c9a8;border-radius:18px;padding:30px 18px 24px;
+    background:linear-gradient(180deg,#fffaf3,#fff7ed);transition:border-color .15s,background .15s,transform .15s;
+  }
+  .drop:hover,.drop.drag{border-color:var(--brand);background:var(--brand-soft)}
+  .drop:active{transform:scale(.995)}
+  .drop .icon{
+    width:56px;height:56px;margin:0 auto 12px;border-radius:18px;display:grid;place-items:center;
+    background:#fff;border:1px solid var(--line);box-shadow:var(--shadow);color:var(--brand);
+  }
+  .drop .t1{font-weight:800;font-size:16px}
+  .drop .t2{color:var(--muted);font-size:13px;margin-top:5px;line-height:1.6}
+  .drop .fname{margin-top:10px;font-size:13px;font-weight:700;color:var(--brand-dark);word-break:break-all}
+  .drop .fname:empty{display:none}
+  #file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  .drop:focus-within{outline:3px solid rgba(234,88,12,.45);outline-offset:2px}
+
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+  .field label{display:block;font-size:13px;font-weight:800;color:#6b5138;margin-bottom:8px;letter-spacing:.04em}
+  .field select{
+    width:100%;font:inherit;font-size:15px;font-weight:600;color:var(--ink);
+    padding:13px 38px 13px 15px;border:1.5px solid var(--line);border-radius:14px;background-color:#fffdf9;
+    appearance:none;-webkit-appearance:none;cursor:pointer;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23ea580c' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 14px center;
+  }
+  .field select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 4px rgba(234,88,12,.14)}
+  .field .hint{font-size:12px;color:var(--muted);margin-top:7px;line-height:1.55}
+  .actions{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-top:20px}
+  .actions .btn{padding:15px 10px;font-size:16px;border-radius:16px}
+
+  /* preview */
+  .preview-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .preview-head .hint{color:var(--muted);font-size:13px}
+  .canvas-wrap{
+    position:relative;margin-top:18px;border-radius:18px;overflow:hidden;
+    border:1px solid var(--line);background:#fffdf9;
+    background-image:radial-gradient(rgba(234,88,12,.09) 1.5px,transparent 1.6px);background-size:22px 22px;
+  }
+  .canvas-empty{
+    position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:8px;padding:24px;color:var(--muted);
+  }
+  .canvas-empty .big{font-size:17px;font-weight:800;color:#a98a6e}
+  .canvas-empty .small{font-size:13.5px;line-height:1.7}
+  .canvas-empty .mini-beads{display:flex;gap:6px;justify-content:center;margin-bottom:4px}
+  .canvas-empty .mini-beads i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 3.5px rgba(255,255,255,.75),inset 0 -3px 4px rgba(0,0,0,.16)}
+  #cv{position:relative;z-index:1;display:block;width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated}
+  #list{margin-top:18px;font-size:14.5px;line-height:2;color:#57402c;word-break:break-word}
+  #list:empty{display:none}
+  #list h3{font-size:15.5px;color:var(--ink);margin:0 0 6px}
+
+  footer{text-align:center;color:var(--muted);font-size:13px;line-height:1.9;margin-top:38px}
+  footer b{color:#6b5138}
+
+  /* ---------- mobile ---------- */
+  @media (max-width:880px){
+    .workspace{grid-template-columns:1fr}
+    .preview-card{order:2}
+  }
+  @media (max-width:560px){
+    main{padding:4px 14px 44px}
+    .topbar-in{padding:10px 14px}
+    .hero{padding:30px 2px 4px}
+    .card{padding:19px;border-radius:19px}
+    .price{gap:9px;margin:28px 0 14px}
+    .plan{padding:20px 6px 16px}
+    .plan .amount{font-size:27px}
+    .plan .name,.plan .dur{font-size:12px}
+    .activate-row{flex-direction:column}
+    .activate-row .btn{width:100%}
+    .fields{grid-template-columns:1fr 1fr;gap:10px}
+    .actions{grid-template-columns:1fr 1fr}
+    .drop{padding:24px 14px 20px}
+    .steps{gap:6px;font-size:12.5px}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="logo" href="#">
+      <span class="beads" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      <span>chenmakes<small>PINDOU STUDIO</small></span>
+    </a>
+    <span class="spacer"></span>
+    <a class="top-cta" href="#activate">卡密激活</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <span class="badge">291 色真实色卡 · 五大品牌色号</span>
+    <h1>照片一键变<em>拼豆图纸</em></h1>
+    <p>上传照片，自动转成带色号和用豆清单的拼豆图纸。照着色号买豆、照着格子拼，新手也能拼出自己喜欢的图案。</p>
+    <div class="chips">
+      <span class="chip">MARD</span><span class="chip">COCO</span><span class="chip">漫漫</span>
+      <span class="chip">盼盼</span><span class="chip">咪小窝</span><span class="chip">导出 PNG 图纸</span>
+    </div>
+    <div class="steps">
+      <span><b>1</b>上传照片</span><i>→</i>
+      <span><b>2</b>选色卡和尺寸</span><i>→</i>
+      <span><b>3</b>生成并导出图纸</span>
+    </div>
+  </section>
+
+  <section class="price" aria-label="卡密价格">
+    <div class="card plan">
+      <div class="name">日卡</div>
+      <div class="amount"><small>¥</small>1</div>
+      <div class="dur">24 小时无限生成</div>
+    </div>
+    <div class="card plan">
+      <div class="name">周卡</div>
+      <div class="amount"><small>¥</small>6.6</div>
+      <div class="dur">7 天无限生成</div>
+    </div>
+    <div class="card plan hot">
+      <span class="tag">最划算</span>
+      <div class="name">永久卡</div>
+      <div class="amount"><small>¥</small>9.9</div>
+      <div class="dur">一次买断 · 永久使用</div>
+    </div>
+  </section>
+
+  <div class="workspace">
+    <div class="col">
+      <section class="card" id="activate">
+        <h2><span class="step-no">卡</span>卡密激活</h2>
+        <p class="sub">未激活可以免费预览图纸（带水印），激活后导出无水印 PNG。一张卡绑定一台设备，换手机联系卖家重置。</p>
+        <div class="activate-row">
+          <input id="key" placeholder="输入卡密 CM-..." autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="卡密">
+          <button class="btn btn-primary" onclick="activate()">激活</button>
+        </div>
+        <span id="msg" role="status"></span>
+      </section>
+
+      <section class="card">
+        <h2><span class="step-no">1</span>上传照片，生成图纸</h2>
+        <label class="drop" id="drop" for="file">
+          <span class="icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg>
+          </span>
+          <span class="t1">点这里选择照片</span>
+          <span class="t2" style="display:block">也可以把图片拖进来 · 人像、宠物、动漫图都行<br>主体越清楚、背景越简单，拼出来越好看</span>
+          <span class="fname" id="fname"></span>
+          <input type="file" id="file" accept="image/*">
+        </label>
+
+        <div class="fields">
+          <div class="field">
+            <label for="brand">色卡品牌</label>
+            <select id="brand">
+              <option value="mard">MARD</option>
+              <option value="coco">COCO</option>
+              <option value="manman">漫漫</option>
+              <option value="panpan">盼盼</option>
+              <option value="mixiaowo">咪小窝</option>
+            </select>
+            <div class="hint">选你手里豆子的品牌，色号自动对应</div>
+          </div>
+          <div class="field">
+            <label for="size">图纸尺寸</label>
+            <select id="size">
+              <option>29</option>
+              <option selected>52</option>
+              <option>78</option>
+              <option>104</option>
+            </select>
+            <div class="hint">数字是边长格数，越大越细、越费豆</div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" onclick="gen()">生成图纸</button>
+          <button class="btn btn-ghost" onclick="exp()">导出 PNG</button>
+        </div>
+        <p class="sub">小提示：52 格适合大多数照片；想拼大图、细节多，选 78 或 104。</p>
+      </section>
+    </div>
+
+    <section class="card preview-card">
+      <div class="preview-head">
+        <h2><span class="step-no">2</span>图纸预览</h2>
+        <span class="hint">每格一颗豆，格子里的字就是色号</span>
+      </div>
+      <div class="canvas-wrap">
+        <div class="canvas-empty" aria-hidden="true">
+          <div class="mini-beads"><i style="background:#f97316"></i><i style="background:#facc15"></i><i style="background:#fb7185"></i><i style="background:#38bdf8"></i><i style="background:#4ade80"></i></div>
+          <div class="big">你的图纸会出现在这里</div>
+          <div class="small">先上传一张照片<br>生成后这里会显示图纸和用豆清单</div>
+        </div>
+        <canvas id="cv" width="520" height="520"></canvas>
+      </div>
+      <div id="list"></div>
+    </section>
+  </div>
+
+  <footer>
+    <b>chenmakes</b> 拼豆生成器 · 291 色真实色卡<br>
+    激活或使用遇到问题，回到购买的店铺联系卖家处理
+  </footer>
+</main>
+
+<script>
 const PAL=[{"mard":"A1","hex":"#FAF4C8","coco":"E02","manman":"E2","panpan":"65","mixiaowo":"77"},{"mard":"A2","hex":"#FFFFD5","coco":"E01","manman":"B1","panpan":"2","mixiaowo":"2"},{"mard":"A3","hex":"#FEFF8B","coco":"E05","manman":"B2","panpan":"28","mixiaowo":"28"},{"mard":"A4","hex":"#FBED56","coco":"E07","manman":"B3","panpan":"3","mixiaowo":"3"},{"mard":"A5","hex":"#F4D738","coco":"D03","manman":"B4","panpan":"74","mixiaowo":"79"},{"mard":"A6","hex":"#FEAC4C","coco":"D05","manman":"B5","panpan":"29","mixiaowo":"29"},{"mard":"A7","hex":"#FE8B4C","coco":"D08","manman":"B6","panpan":"4","mixiaowo":"4"},{"mard":"A8","hex":"#FFDA45","coco":"E08","manman":"B10","panpan":"88","mixiaowo":"98"},{"mard":"A9","hex":"#FF995B","coco":"D06","manman":"B11","panpan":"90","mixiaowo":"97"},{"mard":"A10","hex":"#F77C31","coco":"D07","manman":"B12","panpan":"89","mixiaowo":"96"},{"mard":"A11","hex":"#FFDD99","coco":"D01","manman":"E11","panpan":"100","mixiaowo":"109"},{"mard":"A12","hex":"#FE9F72","coco":"K09","manman":"A18","panpan":"99","mixiaowo":"110"},{"mard":"A13","hex":"#FFC365","coco":"D04","manman":"B13","panpan":"131","mixiaowo":"116"},{"mard":"A14","hex":"#FD543D","coco":"C05","manman":"B14","panpan":"138","mixiaowo":"135"},{"mard":"A15","hex":"#FFF365","coco":"E04","manman":"B15","panpan":"150","mixiaowo":"150"},{"mard":"A16","hex":"#FFFF9F","coco":"E03","manman":"IC04","panpan":"216","mixiaowo":"216"},{"mard":"A17","hex":"#FFE36E","coco":"E06","manman":"IC9","panpan":"213","mixiaowo":"213"},{"mard":"A18","hex":"#FEBE7D","coco":"D02","manman":"IC14","panpan":"223","mixiaowo":"208"},{"mard":"A19","hex":"#FD7C72","coco":"K10","manman":"IC15","panpan":"218","mixiaowo":"218"},{"mard":"A20","hex":"#FFD568","coco":"E09","manman":"Q6","panpan":"242","mixiaowo":"242"},{"mard":"A21","hex":"#FFE395","coco":"E10","manman":"R07","panpan":"276","mixiaowo":"261"},{"mard":"A22","hex":"#F4F57D","coco":"E11","manman":"R06","panpan":"270","mixiaowo":"255"},{"mard":"A23","hex":"#E6C9B7","coco":"E12","manman":"R08","panpan":"274","mixiaowo":"259"},{"mard":"A24","hex":"#F7F8A2","coco":"E13","manman":"G3","panpan":"288","mixiaowo":"273"},{"mard":"A25","hex":"#FFD67D","coco":"E14","manman":"G4","panpan":"289","mixiaowo":"274"},{"mard":"A26","hex":"#FFC830","coco":"E15","manman":"G5","panpan":"290","mixiaowo":"275"},{"mard":"B1","hex":"#E6EE31","coco":"F05","manman":"C1","panpan":"48","mixiaowo":"48"},{"mard":"B2","hex":"#63F347","coco":"F08","manman":"C2","panpan":"33","mixiaowo":"33"},{"mard":"B3","hex":"#9EF780","coco":"F04","manman":"C7","panpan":"26","mixiaowo":"26"},{"mard":"B4","hex":"#5DE035","coco":"F09","manman":"C3","panpan":"66","mixiaowo":"78"},{"mard":"B5","hex":"#35E352","coco":"F10","manman":"C4","panpan":"39","mixiaowo":"39"},{"mard":"B6","hex":"#65E2A6","coco":"G04","manman":"C9","panpan":"11","mixiaowo":"11"},{"mard":"B7","hex":"#3DAF80","coco":"G05","manman":"C10","panpan":"44","mixiaowo":"44"},{"mard":"B8","hex":"#1C9C4F","coco":"F11","manman":"C5","panpan":"10","mixiaowo":"10"},{"mard":"B9","hex":"#27523A","coco":"F16","manman":"C6","panpan":"79","mixiaowo":"84"},{"mard":"B10","hex":"#95D3C2","coco":"G03","manman":"C11","panpan":"96","mixiaowo":"100"},{"mard":"B11","hex":"#5D722A","coco":"F14","manman":"C12","panpan":"97","mixiaowo":"99"},{"mard":"B12","hex":"#166F41","coco":"F12","manman":"C13","panpan":"106","mixiaowo":"111"},{"mard":"B13","hex":"#CAEB7B","coco":"F02","manman":"C14","panpan":"128","mixiaowo":"119"},{"mard":"B14","hex":"#ADE946","coco":"F06","manman":"C15","panpan":"129","mixiaowo":"117"},{"mard":"B15","hex":"#2E5132","coco":"F15","manman":"C16","panpan":"130","mixiaowo":"122"},{"mard":"B16","hex":"#C5ED9C","coco":"F03","manman":"C17","panpan":"141","mixiaowo":"133"},{"mard":"B17","hex":"#9BB13A","coco":"F13","manman":"C18","panpan":"142","mixiaowo":"141"},{"mard":"B18","hex":"#E6EE49","coco":"F07","manman":"C19","panpan":"147","mixiaowo":"147"},{"mard":"B19","hex":"#24B88C","coco":"G06","manman":"DH15","panpan":"191","mixiaowo":"174"},{"mard":"B20","hex":"#C2F0CC","coco":"G02","manman":"DH10","panpan":"192","mixiaowo":"175"},{"mard":"B21","hex":"#156A6B","coco":"G07","manman":"DH2","panpan":"207","mixiaowo":"194"},{"mard":"B22","hex":"#0B3C43","coco":"G08","manman":"DH7","panpan":"206","mixiaowo":"193"},{"mard":"B23","hex":"#303A21","coco":"F17","manman":"DH12","panpan":"205","mixiaowo":"192"},{"mard":"B24","hex":"#EEFCA5","coco":"F01","manman":"IC5","panpan":"222","mixiaowo":"207"},{"mard":"B25","hex":"#4E846D","coco":"F18","manman":"Q13","panpan":"240","mixiaowo":"240"},{"mard":"B26","hex":"#8D7A35","coco":"F19","manman":"Q7","panpan":"248","mixiaowo":"248"},{"mard":"B27","hex":"#CCE1AF","coco":"F20","manman":"R10","panpan":"262","mixiaowo":"262"},{"mard":"B28","hex":"#9EE5B9","coco":"F21","manman":"R11","panpan":"269","mixiaowo":"254"},{"mard":"B29","hex":"#C5E254","coco":"F22","manman":"R09","panpan":"268","mixiaowo":"253"},{"mard":"B30","hex":"#E2FCB1","coco":"F23","manman":"G6","panpan":"285","mixiaowo":"270"},{"mard":"B31","hex":"#B0E792","coco":"F24","manman":"G7","panpan":"286","mixiaowo":"271"},{"mard":"B32","hex":"#9CAB5A","coco":"F25","manman":"G12","panpan":"287","mixiaowo":"272"},{"mard":"C1","hex":"#E8FFE7","coco":"G01","manman":"C8","panpan":"64","mixiaowo":"76"},{"mard":"C2","hex":"#A9F9FC","coco":"H03","manman":"D1","panpan":"30","mixiaowo":"30"},{"mard":"C3","hex":"#A0E2FB","coco":"H04","manman":"D2","panpan":"63","mixiaowo":"75"},{"mard":"C4","hex":"#41CCFF","coco":"H05","manman":"D3","panpan":"77","mixiaowo":"82"},{"mard":"C5","hex":"#01ACEB","coco":"H07","manman":"D7","panpan":"34","mixiaowo":"34"},{"mard":"C6","hex":"#50AAF0","coco":"H08","manman":"D4","panpan":"25","mixiaowo":"25"},{"mard":"C7","hex":"#3677D2","coco":"H13","manman":"D8","panpan":"9","mixiaowo":"9"},{"mard":"C8","hex":"#0F54C0","coco":"H14","manman":"D9","panpan":"52","mixiaowo":"71"},{"mard":"C9","hex":"#324BCA","coco":"H16","manman":"N5","panpan":"42","mixiaowo":"42"},{"mard":"C10","hex":"#3EBCE2","coco":"H09","manman":"D25","panpan":"121","mixiaowo":"130"},{"mard":"C11","hex":"#28DDDE","coco":"H10","manman":"D28","panpan":"122","mixiaowo":"113"},{"mard":"C12","hex":"#1C334D","coco":"H23","manman":"D26","panpan":"120","mixiaowo":"120"},{"mard":"C13","hex":"#CDE8FF","coco":"H01","manman":"D30","panpan":"140","mixiaowo":"142"},{"mard":"C14","hex":"#D5FDFF","coco":"H02","manman":"D29","panpan":"139","mixiaowo":"136"},{"mard":"C15","hex":"#22C4C6","coco":"H11","manman":"D31","panpan":"143","mixiaowo":"132"},{"mard":"C16","hex":"#1557A8","coco":"H18","manman":"D32","panpan":"149","mixiaowo":"149"},{"mard":"C17","hex":"#04D1F6","coco":"H19","manman":"D36","panpan":"163","mixiaowo":"156"},{"mard":"C18","hex":"#1D3344","coco":"H24","manman":"DH6","panpan":"196","mixiaowo":"196"},{"mard":"C19","hex":"#1887A2","coco":"H12","manman":"DH9","panpan":"202","mixiaowo":"202"},{"mard":"C20","hex":"#176DAF","coco":"H17","manman":"DH14","panpan":"197","mixiaowo":"197"},{"mard":"C21","hex":"#BEDDFF","coco":"H06","manman":"IC3","panpan":"212","mixiaowo":"212"},{"mard":"C22","hex":"#67B4BE","coco":"H25","manman":"Q11","panpan":"239","mixiaowo":"239"},{"mard":"C23","hex":"#C8E2FF","coco":"H26","manman":"R13","panpan":"263","mixiaowo":"263"},{"mard":"C24","hex":"#7CC4FF","coco":"H27","manman":"R14","panpan":"267","mixiaowo":"252"},{"mard":"C25","hex":"#A9E5E5","coco":"H28","manman":"R12","panpan":"271","mixiaowo":"256"},{"mard":"C26","hex":"#3CAED8","coco":"H29","manman":"R15","panpan":"265","mixiaowo":"250"},{"mard":"C27","hex":"#D3DFFA","coco":"H30","manman":"G13","panpan":"279","mixiaowo":"264"},{"mard":"C28","hex":"#BBCFED","coco":"H31","manman":"G14","panpan":"280","mixiaowo":"265"},{"mard":"C29","hex":"#34488E","coco":"H32","manman":"G15","panpan":"281","mixiaowo":"266"},{"mard":"D1","hex":"#AEB4F2","coco":"J07","manman":"D5","panpan":"46","mixiaowo":"46"},{"mard":"D2","hex":"#858EDD","coco":"J08","manman":"D6","panpan":"36","mixiaowo":"36"},{"mard":"D3","hex":"#2F54AF","coco":"H15","manman":"D10","panpan":"8","mixiaowo":"8"},{"mard":"D4","hex":"#182A84","coco":"H20","manman":"D11","panpan":"75","mixiaowo":"80"},{"mard":"D5","hex":"#B843C5","coco":"J12","manman":"D13","panpan":"32","mixiaowo":"32"},{"mard":"D6","hex":"#AC7BDE","coco":"J11","manman":"D14","panpan":"27","mixiaowo":"27"},{"mard":"D7","hex":"#8854B3","coco":"J15","manman":"D12","panpan":"7","mixiaowo":"7"},{"mard":"D8","hex":"#E2D3FF","coco":"J03","manman":"D16","panpan":"94","mixiaowo":"89"},{"mard":"D9","hex":"#D5B9F8","coco":"J04","manman":"D17","panpan":"93","mixiaowo":"90"},{"mard":"D10","hex":"#361851","coco":"J19","manman":"D15","panpan":"92","mixiaowo":"91"},{"mard":"D11","hex":"#B9BAE1","coco":"J06","manman":"D19","panpan":"105","mixiaowo":"104"},{"mard":"D12","hex":"#DE9AD4","coco":"J10","manman":"D20","panpan":"104","mixiaowo":"105"},{"mard":"D13","hex":"#B90095","coco":"J14","manman":"D21","panpan":"103","mixiaowo":"106"},{"mard":"D14","hex":"#8B279B","coco":"J16","manman":"D22","panpan":"102","mixiaowo":"107"},{"mard":"D15","hex":"#2F1F90","coco":"H22","manman":"D18","panpan":"101","mixiaowo":"108"},{"mard":"D16","hex":"#E3E1EE","coco":"J01","manman":"D23","panpan":"118","mixiaowo":"126"},{"mard":"D17","hex":"#C4D4F6","coco":"J05","manman":"D24","panpan":"119","mixiaowo":"128"},{"mard":"D18","hex":"#A45EC7","coco":"J13","manman":"D27","panpan":"124","mixiaowo":"125"},{"mard":"D19","hex":"#D8C3D7","coco":"J09","manman":"D33","panpan":"153","mixiaowo":"153"},{"mard":"D20","hex":"#9C32B2","coco":"J17","manman":"D34","panpan":"161","mixiaowo":"155"},{"mard":"D21","hex":"#9A009B","coco":"J18","manman":"D35","panpan":"162","mixiaowo":"158"},{"mard":"D22","hex":"#333A95","coco":"H21","manman":"DH1","panpan":"198","mixiaowo":"198"},{"mard":"D23","hex":"#EBDAFC","coco":"J02","manman":"IC8","panpan":"217","mixiaowo":"217"},{"mard":"D24","hex":"#7786E5","coco":"J20","manman":"Q14","panpan":"244","mixiaowo":"244"},{"mard":"D25","hex":"#494FC7","coco":"J21","manman":"Q15","panpan":"249","mixiaowo":"234"},{"mard":"D26","hex":"#DFC2F8","coco":"J22","manman":"R01","panpan":"273","mixiaowo":"258"},{"mard":"E1","hex":"#FDD3CC","coco":"K03","manman":"E1","panpan":"18","mixiaowo":"18"},{"mard":"E2","hex":"#FEC0DF","coco":"K15","manman":"A7","panpan":"38","mixiaowo":"38"},{"mard":"E3","hex":"#FFB7E7","coco":"K17","manman":"A8","panpan":"62","mixiaowo":"74"},{"mard":"E4","hex":"#E8649E","coco":"K21","manman":"A9","panpan":"6","mixiaowo":"6"},{"mard":"E5","hex":"#F551A2","coco":"K19","manman":"A10","panpan":"40","mixiaowo":"40"},{"mard":"E6","hex":"#F13D74","coco":"K22","manman":"A11","panpan":"20","mixiaowo":"20"},{"mard":"E7","hex":"#C63478","coco":"K25","manman":"A12","panpan":"41","mixiaowo":"41"},{"mard":"E8","hex":"#FFDBE9","coco":"K12","manman":"A13","panpan":"84","mixiaowo":"103"},{"mard":"E9","hex":"#E970CC","coco":"K18","manman":"A14","panpan":"98","mixiaowo":"95"},{"mard":"E10","hex":"#D33793","coco":"K23","manman":"A16","panpan":"83","mixiaowo":"94"},{"mard":"E11","hex":"#FCDDD2","coco":"K02","manman":"A19","panpan":"125","mixiaowo":"131"},{"mard":"E12","hex":"#F78FC3","coco":"K16","manman":"A20","panpan":"126","mixiaowo":"112"},{"mard":"E13","hex":"#B5006D","coco":"K24","manman":"A21","panpan":"127","mixiaowo":"124"},{"mard":"E14","hex":"#FFD1BA","coco":"K05","manman":"E21","panpan":"137","mixiaowo":"140"},{"mard":"E15","hex":"#F8C7C9","coco":"K04","manman":"A23","panpan":"135","mixiaowo":"139"},{"mard":"E16","hex":"#FFF3EB","coco":"K01","manman":"IC2","panpan":"221","mixiaowo":"206"},{"mard":"E17","hex":"#FFE2EA","coco":"K11","manman":"IC7","panpan":"220","mixiaowo":"205"},{"mard":"E18","hex":"#FFC7DB","coco":"K13","manman":"IC13","panpan":"210","mixiaowo":"210"},{"mard":"E19","hex":"#FEBAD5","coco":"K14","manman":"IC12","panpan":"215","mixiaowo":"215"},{"mard":"E20","hex":"#D8C7D1","coco":"K26","manman":"Q1","panpan":"241","mixiaowo":"241"},{"mard":"E21","hex":"#BD9DA1","coco":"K27","manman":"Q2","panpan":"253","mixiaowo":"238"},{"mard":"E22","hex":"#B785A1","coco":"K28","manman":"Q4","panpan":"252","mixiaowo":"237"},{"mard":"E23","hex":"#937A8D","coco":"K29","manman":"Q3","panpan":"250","mixiaowo":"235"},{"mard":"E24","hex":"#E1BCE8","coco":"K30","manman":"G8","panpan":"282","mixiaowo":"267"},{"mard":"F1","hex":"#FD957B","coco":"K08","manman":"A1","panpan":"35","mixiaowo":"35"},{"mard":"F2","hex":"#FC3D46","coco":"C02","manman":"A2","panpan":"31","mixiaowo":"31"},{"mard":"F3","hex":"#F74941","coco":"C03","manman":"A3","panpan":"53","mixiaowo":"72"},{"mard":"F4","hex":"#FC283C","coco":"C06","manman":"A4","panpan":"54","mixiaowo":"73"},{"mard":"F5","hex":"#E7002F","coco":"C07","manman":"A5","panpan":"5","mixiaowo":"5"},{"mard":"F6","hex":"#943630","coco":"Z21","manman":"E9","panpan":"16","mixiaowo":"16"},{"mard":"F7","hex":"#971937","coco":"C10","manman":"A6","panpan":"47","mixiaowo":"47"},{"mard":"F8","hex":"#BC0028","coco":"C09","manman":"A17","panpan":"81","mixiaowo":"92"},{"mard":"F9","hex":"#E2677A","coco":"K20","manman":"A15","panpan":"82","mixiaowo":"93"},{"mard":"F10","hex":"#8A4526","coco":"Z20","manman":"E15","panpan":"116","mixiaowo":"115"},{"mard":"F11","hex":"#5A2121","coco":"Z23","manman":"E16","panpan":"117","mixiaowo":"129"},{"mard":"F12","hex":"#FD4E6A","coco":"C01","manman":"A22","panpan":"136","mixiaowo":"134"},{"mard":"F13","hex":"#F35744","coco":"C04","manman":"A24","panpan":"148","mixiaowo":"148"},{"mard":"F14","hex":"#FFA9AD","coco":"K07","manman":"A25","panpan":"154","mixiaowo":"154"},{"mard":"F15","hex":"#D30022","coco":"C08","manman":"DH8","panpan":"204","mixiaowo":"191"},{"mard":"F16","hex":"#FEC2A6","coco":"K06","manman":"IC10","panpan":"211","mixiaowo":"211"},{"mard":"F17","hex":"#E69C79","coco":"K31","manman":"Q9","panpan":"245","mixiaowo":"245"},{"mard":"F18","hex":"#D37C46","coco":"K32","manman":"Q10","panpan":"246","mixiaowo":"246"},{"mard":"F19","hex":"#C1444A","coco":"K33","manman":"Q05","panpan":"243","mixiaowo":"243"},{"mard":"F20","hex":"#CD9391","coco":"K34","manman":"R04","panpan":"275","mixiaowo":"260"},{"mard":"F21","hex":"#F7B4C6","coco":"K35","manman":"R03","panpan":"266","mixiaowo":"251"},{"mard":"F22","hex":"#FDC0D0","coco":"K36","manman":"R02","panpan":"272","mixiaowo":"257"},{"mard":"F23","hex":"#F67E66","coco":"K37","manman":"R05","panpan":"264","mixiaowo":"249"},{"mard":"F24","hex":"#E698AA","coco":"K38","manman":"G9","panpan":"283","mixiaowo":"268"},{"mard":"F25","hex":"#E54B4F","coco":"K39","manman":"G10","panpan":"284","mixiaowo":"269"},{"mard":"G1","hex":"#FFE2CE","coco":"Z02","manman":"E3","panpan":"76","mixiaowo":"81"},{"mard":"G2","hex":"#FFC4AA","coco":"Z05","manman":"E4","panpan":"49","mixiaowo":"49"},{"mard":"G3","hex":"#F4C3A5","coco":"Z06","manman":"E5","panpan":"80","mixiaowo":"85"},{"mard":"G4","hex":"#E1B383","coco":"Z08","manman":"E6","panpan":"19","mixiaowo":"19"},{"mard":"G5","hex":"#EDB045","coco":"Z10","manman":"B7","panpan":"43","mixiaowo":"43"},{"mard":"G6","hex":"#E99C17","coco":"Z11","manman":"B8","panpan":"50","mixiaowo":"50"},{"mard":"G7","hex":"#9D5B3E","coco":"Z18","manman":"E7","panpan":"17","mixiaowo":"17"},{"mard":"G8","hex":"#753832","coco":"Z22","manman":"E8","panpan":"12","mixiaowo":"12"},{"mard":"G9","hex":"#E6B483","coco":"Z09","manman":"E10","panpan":"91","mixiaowo":"102"},{"mard":"G10","hex":"#D98C39","coco":"Z15","manman":"B9","panpan":"87","mixiaowo":"101"},{"mard":"G11","hex":"#E0C593","coco":"Z07","manman":"E12","panpan":"112","mixiaowo":"118"},{"mard":"G12","hex":"#FFC890","coco":"Z13","manman":"E13","panpan":"113","mixiaowo":"127"},{"mard":"G13","hex":"#B7714A","coco":"Z14","manman":"E17","panpan":"115","mixiaowo":"114"},{"mard":"G14","hex":"#8D614C","coco":"Z17","manman":"E14","panpan":"114","mixiaowo":"123"},{"mard":"G15","hex":"#FCF9E0","coco":"Z03","manman":"E19","panpan":"133","mixiaowo":"143"},{"mard":"G16","hex":"#F2D9BA","coco":"Z04","manman":"E20","panpan":"134","mixiaowo":"138"},{"mard":"G17","hex":"#78524B","coco":"Z16","manman":"E22","panpan":"144","mixiaowo":"137"},{"mard":"G18","hex":"#FFE4CC","coco":"Z01","manman":"DH5","panpan":"203","mixiaowo":"203"},{"mard":"G19","hex":"#E07935","coco":"Z12","manman":"DH3","panpan":"208","mixiaowo":"195"},{"mard":"G20","hex":"#A94023","coco":"Z19","manman":"DH13","panpan":"199","mixiaowo":"199"},{"mard":"G21","hex":"#B88558","coco":"Z24","manman":"Q8","panpan":"247","mixiaowo":"247"},{"mard":"H1","hex":"#FDFBFF","coco":"A02","manman":"F1","panpan":"15","mixiaowo":"15"},{"mard":"H2","hex":"#FEFFFF","coco":"A01","manman":"F2","panpan":"1","mixiaowo":"1"},{"mard":"H3","hex":"#B6B1BA","coco":"B03","manman":"F3","panpan":"13","mixiaowo":"13"},{"mard":"H4","hex":"#89858C","coco":"B05","manman":"F4","panpan":"78","mixiaowo":"83"},{"mard":"H5","hex":"#48464E","coco":"B06","manman":"F5","panpan":"45","mixiaowo":"45"},{"mard":"H6","hex":"#2F2B2F","coco":"B07","manman":"F6","panpan":"51","mixiaowo":"70"},{"mard":"H7","hex":"#000000","coco":"B09","manman":"F7","panpan":"14","mixiaowo":"14"},{"mard":"H8","hex":"#E7D6DB","coco":"A09","manman":"F8","panpan":"85","mixiaowo":"86"},{"mard":"H9","hex":"#EDEDED","coco":"A08","manman":"F10","panpan":"95","mixiaowo":"87"},{"mard":"H10","hex":"#EEE9EA","coco":"A10","manman":"F9","panpan":"86","mixiaowo":"88"},{"mard":"H11","hex":"#CECDD5","coco":"B01","manman":"F11","panpan":"123","mixiaowo":"121"},{"mard":"H12","hex":"#FFF5ED","coco":"A04","manman":"E18","panpan":"132","mixiaowo":"144"},{"mard":"H13","hex":"#F5ECD2","coco":"A06","manman":"E23","panpan":"145","mixiaowo":"146"},{"mard":"H14","hex":"#CFD7D3","coco":"B02","manman":"F12","panpan":"146","mixiaowo":"145"},{"mard":"H15","hex":"#98A6A8","coco":"B04","manman":"DH4","panpan":"201","mixiaowo":"201"},{"mard":"H16","hex":"#1D1414","coco":"B08","manman":"DH11","panpan":"200","mixiaowo":"200"},{"mard":"H17","hex":"#F1EDED","coco":"A07","manman":"IC6","panpan":"214","mixiaowo":"214"},{"mard":"H18","hex":"#FFFDF0","coco":"A03","manman":"IC1","panpan":"219","mixiaowo":"204"},{"mard":"H19","hex":"#F6EFE2","coco":"A05","manman":"IC11","panpan":"209","mixiaowo":"209"},{"mard":"H20","hex":"#949FA3","coco":"B10","manman":"Q12","panpan":"251","mixiaowo":"236"},{"mard":"H21","hex":"#FFFBE1","coco":"A11","manman":"G1","panpan":"291","mixiaowo":"276"},{"mard":"H22","hex":"#CACAD4","coco":"A12","manman":"G2","panpan":"277","mixiaowo":"277"},{"mard":"H23","hex":"#9A9D94","coco":"B11","manman":"G11","panpan":"278","mixiaowo":"278"},{"mard":"M1","hex":"#BCC6B8","coco":"Y01","manman":"YX11","panpan":"168","mixiaowo":"168"},{"mard":"M2","hex":"#8AA386","coco":"Y02","manman":"YX12","panpan":"172","mixiaowo":"172"},{"mard":"M3","hex":"#697D80","coco":"Y03","manman":"YX2","panpan":"166","mixiaowo":"166"},{"mard":"M4","hex":"#E3D2BC","coco":"Y04","manman":"YX15","panpan":"167","mixiaowo":"167"},{"mard":"M5","hex":"#D0CCAA","coco":"Y05","manman":"YX6","panpan":"174","mixiaowo":"159"},{"mard":"M6","hex":"#B0A782","coco":"Y06","manman":"YX1","panpan":"169","mixiaowo":"169"},{"mard":"M7","hex":"#B4A497","coco":"Y07","manman":"YX13","panpan":"171","mixiaowo":"171"},{"mard":"M8","hex":"#B38281","coco":"Y08","manman":"YX14","panpan":"177","mixiaowo":"162"},{"mard":"M9","hex":"#A58767","coco":"Y09","manman":"YX10","panpan":"170","mixiaowo":"170"},{"mard":"M10","hex":"#C5B2BC","coco":"Y10","manman":"YX9","panpan":"164","mixiaowo":"164"},{"mard":"M11","hex":"#9F7594","coco":"Y11","manman":"YX4","panpan":"176","mixiaowo":"161"},{"mard":"M12","hex":"#644749","coco":"Y12","manman":"YX5","panpan":"173","mixiaowo":"173"},{"mard":"M13","hex":"#D19066","coco":"Y13","manman":"YX8","panpan":"175","mixiaowo":"160"},{"mard":"M14","hex":"#C77362","coco":"Y14","manman":"YX3","panpan":"165","mixiaowo":"165"},{"mard":"M15","hex":"#757D78","coco":"Y15","manman":"YX7","panpan":"178","mixiaowo":"163"},{"mard":"P1","hex":"#FCF7F8","coco":"M01","manman":"P1","panpan":"71","mixiaowo":"62"},{"mard":"P2","hex":"#B0A9AC","coco":"M02","manman":"P2","panpan":"55","mixiaowo":"69"},{"mard":"P3","hex":"#AFDCAB","coco":"M03","manman":"P4","panpan":"73","mixiaowo":"66"},{"mard":"P4","hex":"#FEA49F","coco":"M04","manman":"P5","panpan":"72","mixiaowo":"64"},{"mard":"P5","hex":"#EE8C3E","coco":"M05","manman":"P3","panpan":"56","mixiaowo":"63"},{"mard":"P6","hex":"#5FD0A7","coco":"M06","manman":"P8","panpan":"157","mixiaowo":"65"},{"mard":"P7","hex":"#EB9270","coco":"M07","manman":"P6","panpan":"159","mixiaowo":"68"},{"mard":"P8","hex":"#F0D958","coco":"M08","manman":"P7","panpan":"158","mixiaowo":"67"},{"mard":"P9","hex":"#D9D9D9","coco":"M09","manman":"P13","panpan":"195","mixiaowo":"178"},{"mard":"P10","hex":"#D9C7EA","coco":"M10","manman":"P18","panpan":"187","mixiaowo":"187"},{"mard":"P11","hex":"#F3ECC9","coco":"M11","manman":"P9","panpan":"185","mixiaowo":"185"},{"mard":"P12","hex":"#E6EEF2","coco":"M12","manman":"P12","panpan":"190","mixiaowo":"190"},{"mard":"P13","hex":"#AACBEF","coco":"M13","manman":"P17","panpan":"193","mixiaowo":"176"},{"mard":"P14","hex":"#337680","coco":"M14","manman":"P22","panpan":"183","mixiaowo":"183"},{"mard":"P15","hex":"#668575","coco":"M15","manman":"P23","panpan":"184","mixiaowo":"184"},{"mard":"P16","hex":"#FEBF45","coco":"M16","manman":"P14","panpan":"182","mixiaowo":"182"},{"mard":"P17","hex":"#FEA324","coco":"M17","manman":"P19","panpan":"179","mixiaowo":"179"},{"mard":"P18","hex":"#FEB89F","coco":"M18","manman":"P11","panpan":"194","mixiaowo":"177"},{"mard":"P19","hex":"#FFFEEC","coco":"M19","manman":"P10","panpan":"186","mixiaowo":"186"},{"mard":"P20","hex":"#FEBECF","coco":"M21","manman":"P15","panpan":"188","mixiaowo":"180"},{"mard":"P21","hex":"#ECBEBF","coco":"M20","manman":"P20","panpan":"180","mixiaowo":"188"},{"mard":"P22","hex":"#E4A89F","coco":"M22","manman":"P16","panpan":"189","mixiaowo":"189"},{"mard":"P23","hex":"#A56268","coco":"M23","manman":"P21","panpan":"181","mixiaowo":"181"},{"mard":"Q1","hex":"#F2A5E8","coco":"W3","manman":"W3","panpan":"109","mixiaowo":"W3"},{"mard":"Q2","hex":"#E9EC91","coco":"W4","manman":"W4","panpan":"111","mixiaowo":"W4"},{"mard":"Q3","hex":"#FFFF00","coco":"W1","manman":"W1","panpan":"107","mixiaowo":"W1"},{"mard":"Q4","hex":"#FFEBFA","coco":"W2","manman":"W2","panpan":"110","mixiaowo":"W2"},{"mard":"Q5","hex":"#76CEDE","coco":"W5","manman":"W5","panpan":"108","mixiaowo":"W5"},{"mard":"R1","hex":"#D50D21","coco":"L01","manman":"T1","panpan":"67","mixiaowo":"52"},{"mard":"R2","hex":"#F92F83","coco":"L02","manman":"N1","panpan":"24","mixiaowo":"24"},{"mard":"R3","hex":"#FD8324","coco":"L03","manman":"N2","panpan":"22","mixiaowo":"22"},{"mard":"R4","hex":"#F8EC31","coco":"L04","manman":"N3","panpan":"21","mixiaowo":"21"},{"mard":"R5","hex":"#35C75B","coco":"L05","manman":"N4","panpan":"23","mixiaowo":"23"},{"mard":"R6","hex":"#238891","coco":"L06","manman":"T4","panpan":"69","mixiaowo":"55"},{"mard":"R7","hex":"#19779D","coco":"L07","manman":"T5","panpan":"37","mixiaowo":"37"},{"mard":"R8","hex":"#1A60C3","coco":"L08","manman":"T3","panpan":"68","mixiaowo":"54"},{"mard":"R9","hex":"#9A56B4","coco":"L09","manman":"T2","panpan":"70","mixiaowo":"56"},{"mard":"R10","hex":"#FFDB4C","coco":"L10","manman":"L2","panpan":"156","mixiaowo":"53"},{"mard":"R11","hex":"#FFEBFA","coco":"L11","manman":"T6","panpan":"151","mixiaowo":"151"},{"mard":"R12","hex":"#D8D5CE","coco":"L12","manman":"T7","panpan":"160","mixiaowo":"157"},{"mard":"R13","hex":"#55514C","coco":"L13","manman":"-","panpan":"152","mixiaowo":"152"},{"mard":"R14","hex":"#9FE4DF","coco":"S1","manman":"S1","panpan":"231","mixiaowo":"231"},{"mard":"R15","hex":"#77CEE9","coco":"S2","manman":"S2","panpan":"237","mixiaowo":"224"},{"mard":"R16","hex":"#3ECFCA","coco":"S3","manman":"S3","panpan":"238","mixiaowo":"225"},{"mard":"R17","hex":"#4A867A","coco":"S4","manman":"S5","panpan":"233","mixiaowo":"233"},{"mard":"R18","hex":"#7FCD9D","coco":"S5","manman":"S4","panpan":"235","mixiaowo":"222"},{"mard":"R19","hex":"#CDE55D","coco":"S6","manman":"S11","panpan":"227","mixiaowo":"227"},{"mard":"R20","hex":"#E8C7B4","coco":"S7","manman":"S6","panpan":"230","mixiaowo":"230"},{"mard":"R21","hex":"#AD6F3C","coco":"S8","manman":"S13","panpan":"234","mixiaowo":"221"},{"mard":"R22","hex":"#6C372F","coco":"S9","manman":"S15","panpan":"226","mixiaowo":"226"},{"mard":"R23","hex":"#FEB872","coco":"S10","manman":"S12","panpan":"224","mixiaowo":"219"},{"mard":"R24","hex":"#F3C1C0","coco":"S11","manman":"S4","panpan":"228","mixiaowo":"228"},{"mard":"R25","hex":"#C9675E","coco":"S12","manman":"S14","panpan":"225","mixiaowo":"220"},{"mard":"R26","hex":"#D293BE","coco":"S13","manman":"S9","panpan":"229","mixiaowo":"229"},{"mard":"R27","hex":"#EA8CB1","coco":"S14","manman":"S8","panpan":"232","mixiaowo":"232"},{"mard":"R28","hex":"#9C87D6","coco":"S15","manman":"S10","panpan":"236","mixiaowo":"223"},{"mard":"T1","hex":"#FFFFFF","coco":"L14","manman":"L6","panpan":"155","mixiaowo":"51"},{"mard":"Y1","hex":"#FD6FB4","coco":"N01","manman":"Y1","panpan":"59","mixiaowo":"59"},{"mard":"Y2","hex":"#FEB481","coco":"N02","manman":"Y2","panpan":"60","mixiaowo":"60"},{"mard":"Y3","hex":"#D7FAA0","coco":"N03","manman":"Y3","panpan":"57","mixiaowo":"57"},{"mard":"Y4","hex":"#8BDBFA","coco":"N04","manman":"Y4","panpan":"58","mixiaowo":"58"},{"mard":"Y5","hex":"#E987EA","coco":"N05","manman":"Y5","panpan":"61","mixiaowo":"61"},{"mard":"ZG1","hex":"#DAABB3","coco":"GB1","manman":"ZG1","panpan":"254","mixiaowo":"ZG1"},{"mard":"ZG2","hex":"#D6AA87","coco":"GB2","manman":"ZG2","panpan":"255","mixiaowo":"ZG2"},{"mard":"ZG3","hex":"#C1BD8D","coco":"GB3","manman":"ZG3","panpan":"256","mixiaowo":"ZG3"},{"mard":"ZG4","hex":"#96869F","coco":"GB4","manman":"ZG4","panpan":"257","mixiaowo":"ZG4"},{"mard":"ZG5","hex":"#8490A6","coco":"GB5","manman":"ZG5","panpan":"258","mixiaowo":"ZG5"},{"mard":"ZG6","hex":"#94BFE2","coco":"GB6","manman":"ZG6","panpan":"259","mixiaowo":"ZG6"},{"mard":"ZG7","hex":"#E2A9D2","coco":"GB7","manman":"ZG7","panpan":"260","mixiaowo":"ZG7"},{"mard":"ZG8","hex":"#AB91C0","coco":"GB8","manman":"ZG8","panpan":"261","mixiaowo":"ZG8"}];
 let img,active=localStorage.cm_active&&+localStorage.cm_active>Date.now();
 if(active)msg.textContent='已激活';
@@ -19,4 +344,21 @@ for(let i=0;i<n;i++)for(let j=0;j<n;j++){let p=(i*n+j)*4,col=nearest(d[p],d[p+1]
 if(!active){c.fillStyle='#0006';c.font='bold 36px sans-serif';c.fillText('chenmakes 预览',90,270)}
 list.innerHTML='<h3>用豆清单（'+brand.options[brand.selectedIndex].text+' 色号）</h3>'+Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' × '+v).join('　');}
 function exp(){if(!active)return alert('激活后可导出');let a=document.createElement('a');a.download='chenmakes-pindou.png';a.href=cv.toDataURL();a.click()}
-</script></body></html>
+</script>
+<script>
+// UI helpers only: file name display + drag & drop onto the upload area.
+(function(){
+  var drop=document.getElementById('drop'),file=document.getElementById('file'),fname=document.getElementById('fname');
+  file.addEventListener('change',function(){fname.textContent=file.files[0]?('已选择：'+file.files[0].name):'';});
+  ['dragenter','dragover'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('drag');});});
+  ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('drag');});});
+  drop.addEventListener('drop',function(e){
+    if(e.dataTransfer.files&&e.dataTransfer.files[0]){
+      file.files=e.dataTransfer.files;
+      file.dispatchEvent(new Event('change'));
+    }
+  });
+})();
+</script>
+</body>
+</html>
