@@ -173,6 +173,15 @@
   .canvas-empty .mini-beads{display:flex;gap:6px;justify-content:center;margin-bottom:4px}
   .canvas-empty .mini-beads i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 3.5px rgba(255,255,255,.75),inset 0 -3px 4px rgba(0,0,0,.16)}
   #cv{position:relative;z-index:1;display:block;width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated}
+  /* save to phone (iOS long-press / share) */
+  .save-box{margin-top:18px;border:1.5px dashed #f0c9a8;border-radius:18px;padding:16px;background:linear-gradient(180deg,#fffaf3,#fff7ed);text-align:center}
+  .save-box[hidden]{display:none!important}
+  .save-box .save-title{font-weight:800;font-size:16px}
+  .save-box .save-tip{color:var(--muted);font-size:13.5px;line-height:1.65;margin:6px 0 14px}
+  .save-box .save-tip b{color:var(--brand-dark)}
+  #saveImg{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:#fff;-webkit-touch-callout:default;touch-action:auto}
+  .save-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  .save-actions .btn{padding:14px 10px;font-size:15px;border-radius:16px}
   #list{margin-top:18px;font-size:14.5px;line-height:2;color:#57402c;word-break:break-word}
   #list:empty{display:none}
   #list h3{font-size:15.5px;color:var(--ink);margin:0 0 6px}
@@ -320,6 +329,15 @@
         </div>
         <canvas id="cv" width="520" height="520"></canvas>
       </div>
+      <div class="save-box" id="saveBox" hidden>
+        <div class="save-title">保存图纸到手机</div>
+        <p class="save-tip" id="saveTip"><b>长按下面的图片</b>，选「存储到照片」就能存到相册；也可以点「分享保存」。</p>
+        <img id="saveImg" alt="拼豆图纸，长按保存到相册">
+        <div class="save-actions">
+          <button class="btn btn-primary" onclick="shareSave()">分享保存</button>
+          <button class="btn btn-ghost" onclick="downloadSave()">下载 PNG</button>
+        </div>
+      </div>
       <div id="list"></div>
     </section>
   </div>
@@ -335,15 +353,21 @@ const PAL=[{"mard":"A1","hex":"#FAF4C8","coco":"E02","manman":"E2","panpan":"65"
 let img,active=localStorage.cm_active&&+localStorage.cm_active>Date.now();
 if(active)msg.textContent='已激活';
 let dev=localStorage.cm_dev||(localStorage.cm_dev=Math.random().toString(36).slice(2));
-async function activate(){let r=await fetch('/api/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key.value,device:dev})});let j=await r.json();msg.textContent=j.ok?'激活成功':' '+j.msg;if(j.ok){active=true;localStorage.cm_active=j.expiresAt||Date.now()+9e12}}
+async function activate(){let r=await fetch('/api/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key.value,device:dev})});let j=await r.json();msg.textContent=j.ok?'激活成功':' '+j.msg;if(j.ok){active=true;localStorage.cm_active=j.expiresAt||Date.now()+9e12;if(img)gen()}}
 brand.onchange=()=>{if(img)gen()};
 file.onchange=e=>{img=new Image();img.onload=gen;img.src=URL.createObjectURL(e.target.files[0])};
 const RGB=PAL.map(c=>[parseInt(c.hex.slice(1,3),16),parseInt(c.hex.slice(3,5),16),parseInt(c.hex.slice(5,7),16)]);function nearest(r,g,b){let best,bd=1e9;for(let i=0;i<PAL.length;i++){let[R,G,B]=RGB[i],d=(r-R)**2+(g-G)**2+(b-B)**2;if(d<bd){bd=d;best=PAL[i]}}return best}
 function gen(){if(!img)return alert('先上传照片');let n=+size.value,t=document.createElement('canvas');t.width=t.height=n;let x=t.getContext('2d');x.drawImage(img,0,0,n,n);let d=x.getImageData(0,0,n,n).data,c=cv.getContext('2d'),s=520/n,counts={};
 for(let i=0;i<n;i++)for(let j=0;j<n;j++){let p=(i*n+j)*4,col=nearest(d[p],d[p+1],d[p+2]);code=col[brand.value];counts[code]=(counts[code]||0)+1;c.fillStyle=col.hex;c.fillRect(j*s,i*s,s,s);c.strokeStyle='#0002';c.strokeRect(j*s,i*s,s,s);if(s>14){c.fillStyle='#000';c.font='8px sans-serif';c.fillText(code,j*s+1,i*s+9)}}
 if(!active){c.fillStyle='#0006';c.font='bold 36px sans-serif';c.fillText('chenmakes 预览',90,270)}
-list.innerHTML='<h3>用豆清单（'+brand.options[brand.selectedIndex].text+' 色号）</h3>'+Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' × '+v).join('　');}
-function exp(){if(!active)return alert('激活后可导出');let a=document.createElement('a');a.download='chenmakes-pindou.png';a.href=cv.toDataURL();a.click()}
+list.innerHTML='<h3>用豆清单（'+brand.options[brand.selectedIndex].text+' 色号）</h3>'+Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' × '+v).join('　');generated=true;refreshSavePreview()}
+let generated=false;
+function refreshSavePreview(){if(!generated)return;saveImg.src=cv.toDataURL('image/png');saveBox.hidden=false;saveTip.innerHTML=active?'<b>长按下面的图片</b>，选「存储到照片」就能存到相册；也可以点「分享保存」。':'这是带水印的免费预览。激活后会自动重新生成无水印图纸，再长按图片保存到相册。'}
+function canvasPngBlob(){let parts=cv.toDataURL('image/png').split(','),bin=atob(parts[1]),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);return new Blob([arr],{type:'image/png'})}
+function isIOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
+function downloadSave(){if(!generated)return alert('先生成图纸');if(!active)return alert('激活后可导出无水印图纸');let url=URL.createObjectURL(canvasPngBlob()),a=document.createElement('a');a.href=url;a.download='chenmakes-pindou.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)}
+async function shareSave(){if(!generated)return alert('先生成图纸');if(!active)return alert('激活后可导出无水印图纸');let file=new File([canvasPngBlob()],'chenmakes-pindou.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'chenmakes 拼豆图纸'})}catch(e){if(e&&e.name!=='AbortError')alert('分享没打开，长按图片选「存储到照片」保存')}return}if(isIOS())return alert('长按图片，选「存储到照片」保存到相册');downloadSave()}
+function exp(){if(!generated)return alert('先生成图纸');if(!active)return alert('激活后可导出无水印图纸');refreshSavePreview();saveBox.scrollIntoView({behavior:'smooth',block:'center'});if(!isIOS())downloadSave()}
 </script>
 <script>
 // UI helpers only: file name display + drag & drop onto the upload area.
