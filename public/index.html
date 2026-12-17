@@ -416,12 +416,20 @@ renderChart();saveMode='chart';
 let colorNum=Object.keys(lastCounts).length;
 list.innerHTML='<h3>用豆清单（'+brand.options[brand.selectedIndex].text+' 色号）· '+n+'×'+n+' 格 · 共 '+total+' 颗 · '+colorNum+' 色</h3>'+Object.entries(lastCounts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' × '+v).join('　');
 generated=true;refreshSavePreview()}
-function renderChart(){let n=lastN,grid=lastGrid;cv.width=cv.height=Math.max(580,n*10);let c=cv.getContext('2d'),s=cv.width/n;
+function renderChart(){let n=lastN,grid=lastGrid;
+// 每格至少 22px，保证色号文字画得下（旧版 52 格时每格仅约 11px，色号被跳过）
+let s=n<=52?32:n<=78?28:n<=104?24:22;
+cv.width=cv.height=n*s;let c=cv.getContext('2d');
 c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);
+c.textAlign='center';c.textBaseline='middle';
 for(let i=0;i<n;i++)for(let j=0;j<n;j++){let idx=grid[i*n+j];
  if(idx<0){c.fillStyle='#f5f0ea';c.fillRect(j*s,i*s,s,s);c.strokeStyle='#0001';c.strokeRect(j*s,i*s,s,s);continue}
- let col=PAL[idx],code=col[brand.value];c.fillStyle=col.hex;c.fillRect(j*s,i*s,s,s);c.strokeStyle='#0002';c.strokeRect(j*s,i*s,s,s);
- if(s>=15){let[R,G,B]=RGB[idx];c.fillStyle=(.299*R+.587*G+.114*B)>150?'#000a':'#fffc';c.font=Math.max(7,Math.min(11,s*.34))+'px sans-serif';c.fillText(code,j*s+1,i*s+s*.68)}}
+ let col=PAL[idx],code=String(col[brand.value]);c.fillStyle=col.hex;c.fillRect(j*s,i*s,s,s);c.strokeStyle='#0002';c.strokeRect(j*s,i*s,s,s);
+ // 字号自适应：按色号字符数缩放到格内宽度，短色号大字、长色号小字
+ let fs=Math.min(s*.46,(s-3)/(.62*code.length));
+ let[R,G,B]=RGB[idx];c.fillStyle=(.299*R+.587*G+.114*B)>145?'#1a1208':'#ffffff';
+ c.font='700 '+fs.toFixed(1)+'px sans-serif';c.fillText(code,j*s+s/2,i*s+s/2+.5)}
+c.textAlign='left';c.textBaseline='alphabetic';
 if(boardLines.checked){c.strokeStyle='#ea580c';c.lineWidth=Math.max(2,s*.16);c.beginPath();
  for(let k=29;k<n;k+=29){c.moveTo(k*s,0);c.lineTo(k*s,cv.height);c.moveTo(0,k*s);c.lineTo(cv.width,k*s)}c.stroke()}
 if(!active){c.fillStyle='#0006';c.font='bold '+Math.round(cv.width*.07)+'px sans-serif';c.textAlign='center';c.fillText('chenmakes 预览',cv.width/2,cv.height/2);c.textAlign='left'}}
