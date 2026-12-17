@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>chenmakes 拼豆生成器</title><style>body{font-family:system-ui;margin:0;background:#fff7ed;color:#222}main{max-width:900px;margin:auto;padding:20px}h1{color:#ea580c}.card{background:#fff;border-radius:16px;padding:16px;margin:14px 0;box-shadow:0 2px 12px #0001}button{background:#ea580c;color:#fff;border:0;padding:10px 18px;border-radius:10px}input,select{padding:9px;border:1px solid #ddd;border-radius:8px}canvas{max-width:100%;image-rendering:pixelated;border:1px solid #eee}.price{display:flex;gap:10px}.price div{flex:1;text-align:center;background:#fff7ed;border-radius:12px;padding:12px}</style></head>
+<body><main><h1>chenmakes 拼豆生成器</h1><p>上传照片 → 自动转拼豆图纸，带色号和用豆清单。</p>
+<div class="card price"><div>日卡<br><b>¥1</b><br>24小时</div><div>周卡<br><b>¥6.6</b><br>7天</div><div>永久卡<br><b>¥9.9</b><br>永久</div></div>
+<div class="card"><h3>卡密激活</h3><input id="key" placeholder="输入卡密 CM-..."> <button onclick="activate()">激活</button> <span id="msg"></span><p>未激活可免费预览，导出需激活。一张卡绑一台设备。</p></div>
+<div class="card"><input type="file" id="file" accept="image/*"> 尺寸 <select id="size"><option>29</option><option selected>52</option><option>78</option><option>104</option></select>
+<button onclick="gen()">生成图纸</button> <button onclick="exp()">导出PNG</button><br><br><canvas id="cv" width="520" height="520"></canvas><div id="list"></div></div>
+</main><script>
+const PAL=[['A1','#ffffff'],['A2','#000000'],['B1','#ef4444'],['B2','#f97316'],['B3','#facc15'],['C1','#22c55e'],['C2','#14b8a6'],['D1','#3b82f6'],['D2','#8b5cf6'],['E1','#ec4899'],['E2','#f9a8d4'],['F1','#92400e'],['F2','#d6a05a'],['G1','#9ca3af'],['G2','#374151'],['H1','#fef3c7'],['H2','#bbf7d0'],['H3','#bfdbfe'],['H4','#ddd6fe'],['H5','#fecdd3']];
+let img,active=localStorage.cm_active&&+localStorage.cm_active>Date.now();
+if(active)msg.textContent='已激活';
+let dev=localStorage.cm_dev||(localStorage.cm_dev=Math.random().toString(36).slice(2));
+async function activate(){let r=await fetch('/api/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:key.value,device:dev})});let j=await r.json();msg.textContent=j.ok?'激活成功':' '+j.msg;if(j.ok){active=true;localStorage.cm_active=j.expiresAt||Date.now()+9e12}}
+file.onchange=e=>{img=new Image();img.onload=gen;img.src=URL.createObjectURL(e.target.files[0])};
+function nearest(r,g,b){let best,bd=1e9;for(const[c,h]of PAL){let R=parseInt(h.slice(1,3),16),G=parseInt(h.slice(3,5),16),B=parseInt(h.slice(5,7),16),d=(r-R)**2+(g-G)**2+(b-B)**2;if(d<bd){bd=d;best=[c,h]}}return best}
+function gen(){if(!img)return alert('先上传照片');let n=+size.value,t=document.createElement('canvas');t.width=t.height=n;let x=t.getContext('2d');x.drawImage(img,0,0,n,n);let d=x.getImageData(0,0,n,n).data,c=cv.getContext('2d'),s=520/n,counts={};
+for(let i=0;i<n;i++)for(let j=0;j<n;j++){let p=(i*n+j)*4,[code,hex]=nearest(d[p],d[p+1],d[p+2]);counts[code]=(counts[code]||0)+1;c.fillStyle=hex;c.fillRect(j*s,i*s,s,s);c.strokeStyle='#0002';c.strokeRect(j*s,i*s,s,s);if(s>14){c.fillStyle='#000';c.font='8px sans-serif';c.fillText(code,j*s+1,i*s+9)}}
+if(!active){c.fillStyle='#0006';c.font='bold 36px sans-serif';c.fillText('chenmakes 预览',90,270)}
+list.innerHTML='<h3>用豆清单</h3>'+Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' × '+v).join('　');}
+function exp(){if(!active)return alert('激活后可导出');let a=document.createElement('a');a.download='chenmakes-pindou.png';a.href=cv.toDataURL();a.click()}
+</script></body></html>
